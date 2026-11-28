@@ -1,11 +1,12 @@
 
 <!DOCTYPE html>
 <html lang="id">
-    <link rel="stylesheet" href="{{ asset('css/security-fixes.css') }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Detail Proyek - Garuda Hub</title>
+
+    <link rel="stylesheet" href="{{ asset('css/security-fixes.css') }}">
 
     <style nonce="{{ $cspNonce }}">
         * {
@@ -198,6 +199,21 @@
             border-color: #2563eb;
         }
 
+        select {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 7px;
+            font-size: 14px;
+            outline: none;
+            background: white;
+            color: #1f2937;
+        }
+
+        select:focus {
+            border-color: #2563eb;
+        }
+
         .alert-error {
             background: #fee2e2;
             color: #991b1b;
@@ -265,12 +281,31 @@
             font-weight: bold;
         }
 
+        .rating-stars {
+            color: #f59e0b;
+            letter-spacing: 2px;
+            font-size: 22px;
+            margin: 10px 0;
+        }
+
         .empty {
             text-align: center;
             color: #6b7280;
             padding: 35px 15px;
             background: #f9fafb;
             border-radius: 8px;
+        }
+
+        .csp-mt-8 {
+            margin-top: 8px;
+        }
+
+        .csp-mt-10 {
+            margin-top: 10px;
+        }
+
+        .csp-mt-5 {
+            margin-top: 5px;
         }
 
         @media (max-width: 600px) {
@@ -308,6 +343,8 @@
             && !$project->batas_lelang->lt(today());
 
         $hasWinner = $project->bids->contains('is_winner', true);
+
+        $winnerBid = $project->bids->firstWhere('is_winner', true);
     @endphp
 
     <nav class="navbar">
@@ -346,6 +383,17 @@
                 {{ ucfirst($project->status) }}
             </span>
 
+            @if ($project->completed_at)
+                <span class="winner">
+                    Proyek Selesai
+                </span>
+
+                <p class="description">
+                    Diselesaikan pada:
+                    {{ $project->completed_at->format('d M Y H:i') }}
+                </p>
+            @endif
+
             <p class="description">{{ $project->deskripsi }}</p>
 
             <div class="info-grid">
@@ -383,6 +431,7 @@
             </div>
 
             @if ($isProjectOwner)
+
                 <div class="action-group">
 
                     <a href="{{ route('projects.edit', $project) }}"
@@ -390,10 +439,29 @@
                         Edit Proyek
                     </a>
 
-                    <form action="{{ route('projects.destroy', $project) }}"
-                          method="POST"
-                          data-confirm="Yakin ingin menghapus proyek ini?">
+                    @if (
+                        $project->status === 'ditutup'
+                        && $hasWinner
+                        && !$project->completed_at
+                    )
+                        <form
+                            action="{{ route('projects.complete', $project) }}"
+                            method="POST"
+                            data-confirm="Apakah kamu yakin proyek ini sudah selesai dikerjakan?"
+                        >
+                            @csrf
 
+                            <button type="submit" class="btn btn-winner">
+                                Konfirmasi Proyek Selesai
+                            </button>
+                        </form>
+                    @endif
+
+                    <form
+                        action="{{ route('projects.destroy', $project) }}"
+                        method="POST"
+                        data-confirm="Yakin ingin menghapus proyek ini?"
+                    >
                         @csrf
                         @method('DELETE')
 
@@ -403,9 +471,129 @@
                     </form>
 
                 </div>
+
             @endif
 
         </section>
+
+        <!-- Form dan informasi Rating Developer -->
+        @if ($isProjectOwner && $project->completed_at && $hasWinner)
+
+            <section class="card">
+
+                <h2>Penilaian Developer</h2>
+
+                @if ($project->rating)
+
+                    <div class="bid-item">
+
+                        <div class="bid-header">
+                            <strong>
+                                {{ $project->rating->developer->nama }}
+                            </strong>
+                        </div>
+
+                        <div class="rating-stars">
+                            @for ($i = 1; $i <= 5; $i++)
+                                {{ $i <= $project->rating->rating ? '★' : '☆' }}
+                            @endfor
+                        </div>
+
+                        <p class="proposal">
+                            Nilai: {{ $project->rating->rating }}/5
+                        </p>
+
+                        @if ($project->rating->review)
+
+                            <p class="proposal csp-mt-10">
+                                {{ $project->rating->review }}
+                            </p>
+
+                        @else
+
+                            <p class="proposal csp-mt-10">
+                                Klien tidak memberikan ulasan.
+                            </p>
+
+                        @endif
+
+                        <p class="csp-mt-8">
+                            Diberikan pada:
+                            {{ $project->rating->created_at->format('d M Y H:i') }}
+                        </p>
+
+                    </div>
+
+                @else
+
+                    <p class="proposal csp-mt-8">
+                        Berikan penilaian kepada developer yang telah
+                        menyelesaikan proyek ini.
+                    </p>
+
+                    <p class="csp-mt-8">
+                        Developer terpilih:
+                        <strong>
+                            {{ $winnerBid->developer->nama }}
+                        </strong>
+                    </p>
+
+                    <form
+                        action="{{ route('ratings.store', $project) }}"
+                        method="POST"
+                    >
+                        @csrf
+
+                        <div class="form-group">
+                            <label for="rating">Rating (1–5 Bintang)</label>
+
+                            <select id="rating" name="rating" required>
+                                <option value="">Pilih Rating</option>
+
+                                <option value="1" {{ old('rating') == '1' ? 'selected' : '' }}>
+                                    1 - Sangat Buruk
+                                </option>
+
+                                <option value="2" {{ old('rating') == '2' ? 'selected' : '' }}>
+                                    2 - Buruk
+                                </option>
+
+                                <option value="3" {{ old('rating') == '3' ? 'selected' : '' }}>
+                                    3 - Cukup
+                                </option>
+
+                                <option value="4" {{ old('rating') == '4' ? 'selected' : '' }}>
+                                    4 - Baik
+                                </option>
+
+                                <option value="5" {{ old('rating') == '5' ? 'selected' : '' }}>
+                                    5 - Sangat Baik
+                                </option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="review">Ulasan (Opsional)</label>
+
+                            <textarea
+                                id="review"
+                                name="review"
+                                maxlength="2000"
+                                placeholder="Tuliskan pengalaman kamu bekerja dengan developer ini..."
+                            >{{ old('review') }}</textarea>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary">
+                            Kirim Rating
+                        </button>
+
+                    </form>
+
+                @endif
+
+            </section>
+
+        @endif
 
         <!-- Form pengajuan penawaran -->
         @if (auth()->user()->role === 'developer')
@@ -446,23 +634,40 @@
 
                         <div class="form-group">
                             <label for="harga">Harga Penawaran (Rp)</label>
-                            <input type="number" id="harga" name="harga"
-                                   value="{{ old('harga') }}"
-                                   min="1" placeholder="Contoh: 7500000" required>
+
+                            <input
+                                type="number"
+                                id="harga"
+                                name="harga"
+                                value="{{ old('harga') }}"
+                                min="1"
+                                placeholder="Contoh: 7500000"
+                                required
+                            >
                         </div>
 
                         <div class="form-group">
                             <label for="durasi">Durasi Pengerjaan (Hari)</label>
-                            <input type="number" id="durasi" name="durasi"
-                                   value="{{ old('durasi') }}"
-                                   min="1" placeholder="Contoh: 30" required>
+
+                            <input
+                                type="number"
+                                id="durasi"
+                                name="durasi"
+                                value="{{ old('durasi') }}"
+                                min="1"
+                                placeholder="Contoh: 30"
+                                required
+                            >
                         </div>
 
                         <div class="form-group">
                             <label for="proposal">Proposal Penawaran</label>
-                            <textarea id="proposal" name="proposal"
-                                      placeholder="Jelaskan pendekatan pengerjaan dan kemampuan yang kamu tawarkan..."
-                                      required>{{ old('proposal') }}</textarea>
+
+                            <textarea
+                                id="proposal"
+                                name="proposal"
+                                placeholder="Jelaskan pendekatan pengerjaan dan kemampuan yang kamu tawarkan..."
+                                required>{{ old('proposal') }}</textarea>
                         </div>
 
                         <button type="submit" class="btn btn-primary">
@@ -474,6 +679,7 @@
 
                     <div class="empty">
                         <h3>Penawaran Ditutup</h3>
+
                         <p class="csp-mt-8">
                             Proyek ini tidak lagi menerima penawaran.
                         </p>
@@ -519,6 +725,7 @@
                             <p class="proposal">{{ $bid->proposal }}</p>
 
                             @if (!$hasWinner && $isBidOpen)
+
                                 <form
                                     action="{{ route('bids.winner', [$project, $bid]) }}"
                                     method="POST"
@@ -530,6 +737,7 @@
                                         Pilih sebagai Pemenang
                                     </button>
                                 </form>
+
                             @endif
 
                         </div>
@@ -540,6 +748,7 @@
 
                     <div class="empty">
                         <h3>Belum Ada Penawaran</h3>
+
                         <p class="csp-mt-8">
                             Belum ada developer yang mengajukan penawaran.
                         </p>

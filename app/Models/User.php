@@ -36,6 +36,22 @@ class User extends Authenticatable
     }
 
     /**
+     * Rating yang diberikan oleh klien.
+     */
+    public function ratingsGiven(): HasMany
+    {
+        return $this->hasMany(Rating::class, 'client_id');
+    }
+
+    /**
+     * Rating yang diterima oleh developer.
+     */
+    public function ratingsReceived(): HasMany
+    {
+        return $this->hasMany(Rating::class, 'developer_id');
+    }
+
+    /**
      * Pengaturan tipe data dan hashing password.
      */
     protected function casts(): array

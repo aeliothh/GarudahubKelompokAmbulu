@@ -6,6 +6,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\BidController;
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\RatingController;
 
 // Halaman utama
 Route::get('/', function () {
@@ -44,6 +45,7 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
 
     Route::get('/admin/projects', [AdminController::class, 'projects'])
         ->name('admin.projects');
+
     Route::get('/admin/bids', [AdminController::class, 'bids'])
         ->name('admin.bids');
 });
@@ -79,6 +81,22 @@ Route::middleware(['auth', 'role:klien'])->group(function () {
     Route::delete('/projects/{project}', [ProjectController::class, 'destroy'])
         ->whereNumber('project')
         ->name('projects.destroy');
+
+    // Konfirmasi penyelesaian proyek
+    Route::post(
+        '/projects/{project}/complete',
+        [ProjectController::class, 'complete']
+    )
+        ->whereNumber('project')
+        ->name('projects.complete');
+
+    // Pemberian rating kepada developer
+    Route::post(
+        '/projects/{project}/ratings',
+        [RatingController::class, 'store']
+    )
+        ->whereNumber('project')
+        ->name('ratings.store');
 });
 
 // Bidding khusus developer
@@ -90,6 +108,10 @@ Route::middleware(['auth', 'role:developer'])->group(function () {
     Route::post('/projects/{project}/bids', [BidController::class, 'store'])
         ->whereNumber('project')
         ->name('bids.store');
+
+    // Melihat rating yang diterima developer
+    Route::get('/my-ratings', [RatingController::class, 'index'])
+        ->name('ratings.index');
 });
 
 // Pemilihan pemenang khusus klien

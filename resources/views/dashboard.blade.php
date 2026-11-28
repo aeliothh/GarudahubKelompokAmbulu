@@ -272,6 +272,18 @@
                     </a>
                 </div>
 
+                <div class="menu-card">
+                    <h3>Rating Saya</h3>
+
+                    <p>
+                        Lihat penilaian, ulasan, dan rata-rata rating yang diberikan klien atas pekerjaanmu.
+                    </p>
+
+                    <a href="{{ route('ratings.index') }}" class="btn">
+                        Lihat Rating
+                    </a>
+                </div>
+
             @endif
 
             {{-- Menu khusus admin --}}

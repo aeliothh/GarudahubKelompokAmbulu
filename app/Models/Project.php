@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'client_id',
@@ -41,6 +42,15 @@ class Project extends Model
     }
 
     /**
+     * Relasi Project dengan Rating.
+     * Satu proyek hanya memiliki satu rating.
+     */
+    public function rating(): HasOne
+    {
+        return $this->hasOne(Rating::class, 'project_id');
+    }
+
+    /**
      * Pengaturan tipe data.
      */
     protected function casts(): array
@@ -49,6 +59,7 @@ class Project extends Model
             'budget_min' => 'integer',
             'budget_max' => 'integer',
             'batas_lelang' => 'date',
+            'completed_at' => 'datetime',
         ];
     }
 }
