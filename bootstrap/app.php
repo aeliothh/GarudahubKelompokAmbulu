@@ -16,6 +16,12 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
 
+        // Mempercayai proxy Railway untuk mendeteksi protokol HTTPS
+        $middleware->trustProxies(
+            at: '*',
+            headers: Request::HEADER_X_FORWARDED_PROTO,
+        );
+
         // Mendaftarkan alias middleware untuk role pengguna
         $middleware->alias([
             'role' => RoleMiddleware::class,
