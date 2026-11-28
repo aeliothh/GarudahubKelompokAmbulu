@@ -75,20 +75,37 @@ class ProjectController extends Controller
         // Klien hanya boleh melihat proyek miliknya
         if ($user->role === 'klien') {
             abort_unless(
-                $project->client_id === $user->id,
+                (int) $project->client_id === (int) $user->id,
                 403
             );
         }
 
-        // Developer hanya boleh melihat proyek terbuka
+        // Developer boleh melihat proyek terbuka
+        // atau proyek yang pernah diikuti melalui bidding
         elseif ($user->role === 'developer') {
+
+            $hasSubmittedBid = $project->bids()
+                ->where('developer_id', $user->id)
+                ->exists();
+
             abort_unless(
-                $project->status === 'terbuka',
+                $project->status === 'terbuka' || $hasSubmittedBid,
                 404
             );
         }
 
-        $project->load(['client', 'bids.developer']);
+        // Role selain klien dan developer tidak diperbolehkan
+        else {
+            abort(403);
+        }
+
+        // Memuat relasi yang dibutuhkan halaman detail proyek
+        $project->load([
+            'client',
+            'bids.developer',
+            'rating.client',
+            'rating.developer',
+        ]);
 
         return view('projects.show', compact('project'));
     }
@@ -96,9 +113,21 @@ class ProjectController extends Controller
     /**
      * Menampilkan form edit proyek.
      */
-    public function edit(Request $request, Project $project): View
-    {
+    public function edit(
+        Request $request,
+        Project $project
+    ): View|RedirectResponse {
+
         $this->authorizeClientOwner($request, $project);
+
+        // Proyek yang sudah memiliki pemenang tidak dapat diedit
+        if ($this->isProjectLocked($project)) {
+            return redirect()
+                ->route('projects.show', $project)
+                ->withErrors([
+                    'project' => 'Proyek tidak dapat diubah setelah developer dipilih sebagai pemenang.',
+                ]);
+        }
 
         return view('projects.edit', compact('project'));
     }
@@ -123,11 +152,94 @@ class ProjectController extends Controller
             'status' => 'required|in:terbuka,ditutup',
         ]);
 
-        $project->update($validated);
+        return DB::transaction(function () use (
+            $project,
+            $validated
+        ): RedirectResponse {
 
-        return redirect()
-            ->route('projects.index')
-            ->with('success', 'Proyek berhasil diperbarui!');
+            // Mengunci proyek selama proses pembaruan
+            $lockedProject = Project::whereKey($project->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            // Memastikan proyek belum dikunci
+            if ($this->isProjectLocked($lockedProject)) {
+                return redirect()
+                    ->route('projects.show', $lockedProject)
+                    ->withErrors([
+                        'project' => 'Proyek tidak dapat diubah setelah developer dipilih sebagai pemenang.',
+                    ]);
+            }
+
+            $lockedProject->update($validated);
+
+            return redirect()
+                ->route('projects.index')
+                ->with('success', 'Proyek berhasil diperbarui!');
+        });
+    }
+
+    /**
+     * Mengonfirmasi bahwa proyek telah selesai dikerjakan.
+     */
+    public function complete(
+        Request $request,
+        Project $project
+    ): RedirectResponse {
+
+        // Memastikan pengguna adalah klien pemilik proyek
+        abort_unless(
+            $request->user()->role === 'klien'
+            && (int) $project->client_id === (int) $request->user()->id,
+            403
+        );
+
+        return DB::transaction(function () use ($project) {
+
+            // Mengunci proyek selama proses konfirmasi
+            $lockedProject = Project::whereKey($project->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            // Proyek harus sudah ditutup
+            if ($lockedProject->status !== 'ditutup') {
+                return redirect()
+                    ->route('projects.show', $lockedProject)
+                    ->withErrors([
+                        'project' => 'Proyek belum ditutup.',
+                    ]);
+            }
+
+            // Mencegah konfirmasi berulang
+            if ($lockedProject->completed_at !== null) {
+                return redirect()
+                    ->route('projects.show', $lockedProject)
+                    ->withErrors([
+                        'project' => 'Proyek sudah dikonfirmasi selesai.',
+                    ]);
+            }
+
+            // Memastikan proyek memiliki developer pemenang
+            $hasWinner = $lockedProject->bids()
+                ->where('is_winner', true)
+                ->exists();
+
+            if (!$hasWinner) {
+                return redirect()
+                    ->route('projects.show', $lockedProject)
+                    ->withErrors([
+                        'project' => 'Proyek belum memiliki developer pemenang.',
+                    ]);
+            }
+
+            // Menyimpan waktu penyelesaian proyek
+            $lockedProject->completed_at = now();
+            $lockedProject->save();
+
+            return redirect()
+                ->route('projects.show', $lockedProject)
+                ->with('success', 'Proyek berhasil dikonfirmasi selesai!');
+        });
     }
 
     /**
@@ -140,15 +252,47 @@ class ProjectController extends Controller
 
         $this->authorizeClientOwner($request, $project);
 
-        // Hapus penawaran terlebih dahulu agar relasi tetap aman
-        DB::transaction(function () use ($project) {
-            $project->bids()->delete();
-            $project->delete();
-        });
+        return DB::transaction(function () use ($project) {
 
-        return redirect()
-            ->route('projects.index')
-            ->with('success', 'Proyek berhasil dihapus!');
+            // Mengunci proyek selama proses penghapusan
+            $lockedProject = Project::whereKey($project->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            // Mencegah penghapusan proyek yang sudah memiliki
+            // developer pemenang, penyelesaian, atau rating
+            if ($this->isProjectLocked($lockedProject)) {
+                return redirect()
+                    ->route('projects.show', $lockedProject)
+                    ->withErrors([
+                        'project' => 'Proyek tidak dapat dihapus karena sudah memiliki developer terpilih.',
+                    ]);
+            }
+
+            // Hapus penawaran terlebih dahulu agar relasi tetap aman
+            $lockedProject->bids()->delete();
+            $lockedProject->delete();
+
+            return redirect()
+                ->route('projects.index')
+                ->with('success', 'Proyek berhasil dihapus!');
+        });
+    }
+
+    /**
+     * Memeriksa apakah proyek sudah tidak dapat diubah.
+     */
+    private function isProjectLocked(Project $project): bool
+    {
+        $hasWinner = $project->bids()
+            ->where('is_winner', true)
+            ->exists();
+
+        $hasRating = $project->rating()->exists();
+
+        return $hasWinner
+            || $project->completed_at !== null
+            || $hasRating;
     }
 
     /**
@@ -160,7 +304,7 @@ class ProjectController extends Controller
     ): void {
         abort_unless(
             $request->user()->role === 'klien'
-            && $project->client_id === $request->user()->id,
+            && (int) $project->client_id === (int) $request->user()->id,
             403
         );
     }
