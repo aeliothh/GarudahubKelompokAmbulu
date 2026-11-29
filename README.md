@@ -119,6 +119,23 @@ Relasi utama:
 
 ## Pengembangan
 
+## Akun Demo
+
+Berikut adalah akun demo yang dapat digunakan untuk menguji fitur berdasarkan role pengguna.
+
+| Role | Nama | Email | Password |
+|---|---|---|---|
+| Klien | Budi Santoso | budi@example.com | `klien123` |
+| Klien | Siti Rahayu | siti@example.com | `klien123` |
+| Klien | Agus Wijaya | agus@example.com | `klien123` |
+| Developer | Dewi Lestari | dewi@example.com | `dev123` |
+| Developer | Eko Prasetyo | eko@example.com | `dev123` |
+| Developer | Fitri Handayani | fitri@example.com | `dev123` |
+| Developer | Gilang Ramadhan | gilang@example.com | `dev123` |
+| Admin | Admin Garuda | admin@example.com | Diberikan langsung kepada penguji |
+
+**Catatan:** Akun demo digunakan untuk keperluan pengujian. Akun admin memiliki akses pengelolaan sistem, sehingga kredensialnya sebaiknya tidak dicantumkan secara terbuka di repository publik.
+
 Proyek ini dikembangkan menggunakan Laravel dengan pendekatan MVC (Model-View-Controller). Pengelolaan source code dilakukan menggunakan Git dan GitHub untuk mendukung kolaborasi serta pencatatan perubahan selama proses pengembangan.
 
 ---
