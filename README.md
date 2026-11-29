@@ -119,7 +119,7 @@ Relasi utama:
 
 ## LINK WEBSITE (SUDAH DI DEPLOY)
 
-(garudahubkelompokambulu-production.up.railway.app)
+[https://garudahubkelompokambulu-production.up.railway.app](https://garudahubkelompokambulu-production.up.railway.app)
 
 ## Akun Demo
 
